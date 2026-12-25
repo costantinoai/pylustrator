@@ -29,7 +29,7 @@ else:
     from qtpy import QtCore, QtGui, QtWidgets
 
 import matplotlib as mpl
-from matplotlib.transforms import IdentityTransform
+from matplotlib.transforms import IdentityTransform, Transform
 import numpy as np
 from matplotlib.artist import Artist
 
@@ -204,19 +204,40 @@ class TargetWrapper(object):
             # therefore works in display coordinates, and each point is
             # converted through the transform that belongs to it.
             if getattr(self.target, "xy", None) is not None:
-                self.anchor_transform = self.target._get_xy_transform(  # ty:ignore[unresolved-attribute]
-                    None, self.target.xycoords  # ty:ignore[unresolved-attribute]
+                self.anchor_transform = self.annotation_transform(
+                    self.target.xycoords  # ty:ignore[unresolved-attribute]
                 )
-                self.text_transform = self.target.get_transform
                 self.get_transform = IdentityTransform
-                self.anchor_offset_scale = {
-                    "offset points": self.figure.dpi / 72.0,
-                    "offset pixels": 1.0,
-                }.get(self.target.anncoords)  # ty:ignore[unresolved-attribute]
         # the default is to use get_transform
         else:
             self.get_transform = self.target.get_transform
             self.do_scale = False
+
+    def annotation_transform(self, coords: Any) -> Transform:
+        """The transform matplotlib uses for one coordinate system of an annotation.
+
+        `coords` is what `xycoords` or `textcoords` was given as: a name, a pair
+        of names, a transform, an artist or a callable. Matplotlib owns the rule
+        that turns each of them into a transform, so it is asked here rather than
+        repeated, and it is handed the renderer because a callable such as
+        `OffsetFrom` measures with it.
+        """
+        canvas = main_figure(self.target).canvas
+        renderer = canvas.get_renderer() if hasattr(canvas, "get_renderer") else None
+        return self.target._get_xy_transform(renderer, coords)  # ty:ignore[unresolved-attribute]
+
+    def text_transform(self) -> Transform:
+        """The transform that places an annotation's text, as of now.
+
+        The annotation stores one, but rebuilds it only when the figure is
+        drawn. Text coordinates can be an offset from the anchor, in points,
+        pixels or font sizes and for one axis or both, so between a move of the
+        anchor and the next draw the stored transform still measures from where
+        the anchor was: the text is read at its old place and written relative
+        to it, which moves it twice. Building the transform on every use is true
+        the moment the anchor changes.
+        """
+        return self.annotation_transform(self.target.anncoords)  # ty:ignore[unresolved-attribute]
 
     def get_positions(
             self, use_previous_offset: bool = False, update_offset: bool = False
@@ -253,17 +274,7 @@ class TargetWrapper(object):
                         self.target.xy  # ty:ignore[unresolved-attribute]
                     )
                 )
-                if self.anchor_offset_scale is not None:
-                    # The annotation's own transform is rebuilt from the anchor
-                    # when the figure is drawn, so reading the text through it
-                    # after the anchor has moved and before the next draw would
-                    # report the text at its old place, and the next motion
-                    # event would then move it from there. The offset is added
-                    # to the anchor here instead, which is what that transform
-                    # does and is true the moment either changes.
-                    points[0] = anchor + points[0] * self.anchor_offset_scale
-                else:
-                    points[0] = _to_point(self.text_transform().transform(points[0]))
+                points[0] = _to_point(self.text_transform().transform(points[0]))
                 points.append(anchor)
             bbox = self.target.get_bbox_patch()
             if bbox:
@@ -404,13 +415,9 @@ class TargetWrapper(object):
                 self.target.xy = _to_tuple(  # ty:ignore[invalid-assignment]
                     self.anchor_transform.inverted().transform(anchor_point)
                 )
-                if self.anchor_offset_scale is not None:
-                    position = (text_point - anchor_point) / self.anchor_offset_scale
-                else:
-                    # Any other text coordinates are absolute, so the text is
-                    # placed through its own transform and the anchor does not
-                    # enter into it.
-                    position = self.text_transform().inverted().transform(text_point)
+                # The anchor is written first: text coordinates that are an
+                # offset are measured from it.
+                position = self.text_transform().inverted().transform(text_point)
                 self.target.set_position(_to_tuple(position))
                 # `addNewTextChange` drops every earlier change to this element,
                 # so the anchor is recorded after it rather than before.

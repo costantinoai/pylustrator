@@ -1042,6 +1042,12 @@ class ChangeTracker:
 
         indices = []
         for reference_obj, reference_command in self.changes:
+            # The anchor of an annotation that is not shown stays recorded, for
+            # an undo of its deletion, but is not written: the line addresses
+            # the text by its index, and a deleted text that the editor created
+            # is not there when the code runs again.
+            if reference_command == ANCHOR_COMMAND and not reference_obj.get_visible():
+                continue
             try:
                 if isinstance(reference_obj, Figure):
                     obj_indices = ("", "", "", "")

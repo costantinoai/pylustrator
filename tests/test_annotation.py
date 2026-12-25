@@ -177,8 +177,11 @@ class TestAnnotation(BaseTest):
         self.move_element((20, 20), note)
 
         # Deleting drops what is recorded for the text, and undoing describes
-        # the text anew: the anchor has to come through both.
+        # the text anew: the anchor has to come through both. It is not written
+        # while the annotation is deleted, because a line for a text that is not
+        # there addresses whichever text has its index when the code runs again.
         fig.change_tracker.removeElement(note)
+        self.assertNotIn(".xy = ", "\n".join(fig.change_tracker.sorted_changes()))
         fig.change_tracker.backEdit()
         self.assertIn(".xy = ", "\n".join(fig.change_tracker.sorted_changes()))
         plt.close(fig)

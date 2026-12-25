@@ -24,6 +24,21 @@ import numpy as np
 from base_test_class import BaseTest
 
 
+# A script with a title, to be saved and run again.
+SCRIPT = """
+import matplotlib.pyplot as plt
+import pylustrator
+
+pylustrator.start()
+fig = plt.figure(1, figsize=(6, 4))
+plt.clf()
+axes = fig.add_subplot()
+axes.plot([0, 1], [0, 1])
+axes.set_title("a title")
+plt.show(hide_window=True)
+"""
+
+
 class TestAnchoredLegendAndTitle(BaseTest):
     def _figure(self):
         import pylustrator
@@ -73,6 +88,27 @@ class TestAnchoredLegendAndTitle(BaseTest):
         np.testing.assert_allclose(
             self._corner(axes.title) - before, np.array([0.0, 14.0]), atol=1.0
         )
+        plt.close(fig)
+
+    def _run_script(self):
+        fig, _ = self.run_plot_script()
+        fig.canvas.draw()
+        return fig, fig.axes[0].title
+
+    def test_the_saved_code_keeps_a_dragged_title(self):
+        self.filename.write_text(SCRIPT)
+
+        fig, title = self._run_script()
+        self.move_element((0, 14), title)
+        fig.canvas.draw()
+        dragged = self._corner(title)
+        fig.change_tracker.save()
+        plt.close(fig)
+
+        # Run again. The title is placed anew on the first draw unless the
+        # generated code says that its position was set by hand.
+        fig, title = self._run_script()
+        np.testing.assert_allclose(self._corner(title), dragged, atol=0.5)
         plt.close(fig)
 
 

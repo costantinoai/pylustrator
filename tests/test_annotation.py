@@ -13,12 +13,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import unittest
 
-import matplotlib
+import matplotlib.pyplot as plt
 
-matplotlib.use("QtAgg")
-import matplotlib.pyplot as plt  # noqa: E402 -- the backend must be chosen first
-
-from base_test_class import BaseTest  # noqa: E402
+from base_test_class import BaseTest
 
 
 class TestAnnotation(BaseTest):

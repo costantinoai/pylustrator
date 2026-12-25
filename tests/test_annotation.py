@@ -14,6 +14,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import unittest
 
 import matplotlib.pyplot as plt
+from matplotlib.backend_bases import MouseEvent
 from matplotlib.text import OffsetFrom
 
 from base_test_class import BaseTest
@@ -47,6 +48,11 @@ ANNOTATIONS = {
     ),
 }
 
+def mouse(fig, name, x, y):
+    """send the canvas a mouse event, the way the window does"""
+    fig.canvas.callbacks.process(name, MouseEvent(name, fig.canvas, x, y, button=1))
+
+
 # A script with one annotation, to be saved and run again.
 SCRIPT = """
 import matplotlib.pyplot as plt
@@ -63,7 +69,7 @@ plt.show(hide_window=True)
 
 
 class TestAnnotation(BaseTest):
-    def _figure(self, annotation=offset_points):
+    def _figure(self, annotation=offset_points, neighbour=False):
         import pylustrator
         from pylustrator import QtGuiDrag
 
@@ -72,6 +78,9 @@ class TestAnnotation(BaseTest):
         axes = fig.subfigures(1, 1).add_subplot()
         axes.bar([0, 1], [10, 20])
         axes.annotate("***", **{"xy": (0, 10), "ha": "center", **annotation(axes)})
+        if neighbour:
+            # a second one on the other bar, with the same offset from its anchor
+            axes.annotate("n.s.", (1, 20), ha="center", **offset_points(axes))
         fig.canvas.draw()
         QtGuiDrag.pyl_show(hide_window=True)
         fig.canvas.draw()
@@ -82,6 +91,11 @@ class TestAnnotation(BaseTest):
     def _corner(artist):
         box = artist.get_window_extent()
         return box.x0, box.y0
+
+    @staticmethod
+    def _centre(artist):
+        box = artist.get_window_extent()
+        return (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2
 
     def test_dragging_an_annotation_moves_it_by_the_drag(self):
         fig, axes = self._figure()
@@ -144,6 +158,26 @@ class TestAnnotation(BaseTest):
         changes = "\n".join(fig.change_tracker.sorted_changes())
         self.assertIn("fontsize=14", changes)
         self.assertIn(".xy = ", changes)
+        plt.close(fig)
+
+    def test_an_annotation_snaps_to_where_another_one_is_drawn(self):
+        fig, axes = self._figure(neighbour=True)
+        note, neighbour = axes.texts
+        x, y = self._centre(note)
+        gap = self._centre(neighbour)[0] - x
+
+        # Drag with the mouse and let go a few pixels short of the other one's
+        # x. The two have the same offset from their anchors, so comparing the
+        # offsets took them for aligned all along and never pulled the note in.
+        mouse(fig, "button_press_event", x, y)
+        for dx in (gap / 2, gap - 4):
+            mouse(fig, "motion_notify_event", x + dx, y)
+        mouse(fig, "button_release_event", x + gap - 4, y)
+        fig.canvas.draw()
+
+        self.assertAlmostEqual(
+            self._centre(note)[0], self._centre(neighbour)[0], places=3
+        )
         plt.close(fig)
 
     def _run_script(self):

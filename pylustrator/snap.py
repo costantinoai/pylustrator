@@ -672,7 +672,10 @@ class SnapSamePos(SnapBase):
         # get the position of an object
         if not isinstance(target.target, Text):
             raise ValueError("SnapSamePos can only be used with text")
-        pos = target.get_transform().transform(target.target.get_position())
+        # The wrapper's own first point rather than the text's position: for an
+        # annotation that position can be an offset from its anchor, which says
+        # nothing about where the text is drawn.
+        pos = target.get_transform().transform(target.get_positions()[0])
         x, y = float(pos[0]), float(pos[1])
         return (x, y, x, y)
 

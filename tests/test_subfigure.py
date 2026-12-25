@@ -25,8 +25,11 @@ class TestSubFigure(BaseTest):
         from pylustrator import QtGuiDrag
 
         pylustrator.start()
-        fig = plt.figure(figsize=(4, 3))
-        panel = fig.subfigures(1, 1)
+        fig = plt.figure(figsize=(6, 3))
+        # The right one of two panels. A subfigure that starts at the origin of
+        # the canvas and fills it has the transform of the canvas, and would
+        # hide a mix-up of the two.
+        panel = fig.subfigures(1, 2)[1]
         axes = panel.add_subplot()
         axes.plot([0, 1], [0, 1], label="a line")
         axes.legend()
@@ -70,16 +73,20 @@ class TestSubFigure(BaseTest):
         plt.close(fig)
 
     def test_an_artist_on_a_subfigure_moves_by_the_drag(self):
-        fig, panel, _ = self._figure()
-        letter = panel.texts[0]
-        before = self._corner(letter)
+        fig, panel, axes = self._figure()
 
-        self.move_element((12, -9), letter)
-        fig.canvas.draw()
+        # a text placed on the subfigure, and the axes, whose position is a
+        # fraction of the subfigure
+        for artist in (panel.texts[0], axes):
+            with self.subTest(artist=type(artist).__name__):
+                before = self._corner(artist)
 
-        np.testing.assert_allclose(
-            self._corner(letter) - before, np.array([12.0, -9.0]), atol=1.0
-        )
+                self.move_element((12, -9), artist)
+                fig.canvas.draw()
+
+                np.testing.assert_allclose(
+                    self._corner(artist) - before, np.array([12.0, -9.0]), atol=1.0
+                )
         plt.close(fig)
 
 

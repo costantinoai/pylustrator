@@ -239,6 +239,20 @@ class TargetWrapper(object):
         """
         return self.annotation_transform(self.target.anncoords)  # ty:ignore[unresolved-attribute]
 
+    def text_point(self) -> Point:
+        """Where a text is on the canvas, read from the artist as it is now.
+
+        The position an annotation stores can be an offset from its anchor, so
+        it goes through the annotation's own rule. Every other text goes through
+        its transform. Neither uses what this target remembers of an axis
+        label, which a drag only keeps up to date on the target it moves.
+        """
+        if getattr(self.target, "xy", None) is not None:
+            transform = self.text_transform()
+        else:
+            transform = self.target.get_transform()
+        return _to_point(transform.transform(self.target.get_position()))
+
     def get_positions(
             self, use_previous_offset: bool = False, update_offset: bool = False
     ) -> PointList:
@@ -274,7 +288,7 @@ class TargetWrapper(object):
                         self.target.xy  # ty:ignore[unresolved-attribute]
                     )
                 )
-                points[0] = _to_point(self.text_transform().transform(points[0]))
+                points[0] = self.text_point()
                 points.append(anchor)
             bbox = self.target.get_bbox_patch()
             if bbox:
@@ -672,11 +686,7 @@ class SnapSamePos(SnapBase):
         # get the position of an object
         if not isinstance(target.target, Text):
             raise ValueError("SnapSamePos can only be used with text")
-        # The target's own first point, which `get_positions` returns in display
-        # coordinates for every kind of text. The position the text stores does
-        # not say where it is drawn: for an annotation it can be an offset from
-        # the anchor.
-        pos = target.get_positions()[0]
+        pos = target.text_point()
         x, y = float(pos[0]), float(pos[1])
         return (x, y, x, y)
 

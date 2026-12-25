@@ -108,6 +108,11 @@ class TestAnnotation(BaseTest):
         box = artist.get_window_extent()
         return (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2
 
+    @staticmethod
+    def _place(text):
+        """the point a text is placed at, on the canvas"""
+        return text.get_transform().transform(text.get_position())
+
     def test_dragging_an_annotation_moves_it_by_the_drag(self):
         fig, axes = self._figure()
         note = [text for text in axes.texts if text.get_text() == "***"][0]
@@ -214,6 +219,31 @@ class TestAnnotation(BaseTest):
                     self._centre(dragged)[0], self._centre(other)[0], places=3, msg=pair
                 )
                 plt.close(fig)
+
+    def test_an_axis_label_snaps_to_the_height_of_another_text(self):
+        def texts(axes):
+            # a text beside the x label, 14 pixels below the label's own height
+            axes.set_xlabel("x")
+            other = axes.text(0.95, 0, "note", va="top", transform=axes.transAxes)
+            plt.gcf().canvas.draw()
+            x, height = self._place(other)[0], self._place(axes.xaxis.label)[1] - 14
+            other.set_position(axes.transAxes.inverted().transform((x, height)))
+
+        fig, axes = self._figure(texts=texts)
+        label, other = axes.xaxis.label, axes.texts[0]
+        x, y = self._centre(label)
+
+        # The same snap serves every text, and a label is the one whose place
+        # changes under it: the snap has to see the label where the drag has
+        # brought it, not where it was when the mouse went down.
+        mouse(fig, "button_press_event", x, y)
+        for dy in (-4, -7, -10):
+            mouse(fig, "motion_notify_event", x, y + dy)
+        mouse(fig, "button_release_event", x, y - 10)
+        fig.canvas.draw()
+
+        self.assertAlmostEqual(self._place(label)[1], self._place(other)[1], places=3)
+        plt.close(fig)
 
     def _run_script(self):
         fig, _ = self.run_plot_script()

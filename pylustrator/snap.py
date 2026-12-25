@@ -419,13 +419,8 @@ class TargetWrapper(object):
                 # offset are measured from it.
                 position = self.text_transform().inverted().transform(text_point)
                 self.target.set_position(_to_tuple(position))
-                # `addNewTextChange` drops every earlier change to this element,
-                # so the anchor is recorded after it rather than before.
                 change_tracker.addNewTextChange(self.target)
-                change_tracker.addChange(
-                    self.target,
-                    ".xy = (%f, %f)" % self.target.xy,  # ty:ignore[unresolved-attribute]
-                )
+                change_tracker.addAnchorChange(self.target)
             else:
                 self.target.set_position(_to_tuple(pts[0]))
                 if isinstance(self.target, Text):

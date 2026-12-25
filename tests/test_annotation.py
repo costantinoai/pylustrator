@@ -47,6 +47,21 @@ ANNOTATIONS = {
     ),
 }
 
+# A script with one annotation, to be saved and run again.
+SCRIPT = """
+import matplotlib.pyplot as plt
+import pylustrator
+
+pylustrator.start()
+fig = plt.figure(1, figsize=(5, 3))
+plt.clf()
+axes = fig.add_subplot()
+axes.bar([0, 1], [10, 20])
+axes.annotate("***", (0, 10), xytext=(0, 6), textcoords="offset points", ha="center")
+plt.show(hide_window=True)
+"""
+
+
 class TestAnnotation(BaseTest):
     def _figure(self, annotation=offset_points):
         import pylustrator
@@ -111,6 +126,66 @@ class TestAnnotation(BaseTest):
                 self.assertAlmostEqual(after[0] - before[0], 20, places=3, msg=name)
                 self.assertAlmostEqual(after[1] - before[1], 20, places=3, msg=name)
                 plt.close(fig)
+
+    def _edit_font_size(self, note, size):
+        """what the property panel does when a value is edited"""
+        note.set_fontsize(size)
+        self.fig.change_tracker.addNewTextChange(note)
+
+    def test_saving_a_text_property_keeps_the_moved_anchor(self):
+        fig, axes = self._figure()
+        note = axes.texts[0]
+        self.move_element((20, 20), note)
+
+        # Describing the text anew replaces what was recorded for it. The anchor
+        # is not part of that description, and the offset is measured from it.
+        self._edit_font_size(note, 14)
+
+        changes = "\n".join(fig.change_tracker.sorted_changes())
+        self.assertIn("fontsize=14", changes)
+        self.assertIn(".xy = ", changes)
+        plt.close(fig)
+
+    def _run_script(self):
+        fig, _ = self.run_plot_script()
+        fig.canvas.draw()
+        return fig, fig.axes[0].texts[0]
+
+    def _save_and_close(self, fig):
+        fig.change_tracker.save()
+        plt.close(fig)
+
+    def test_the_saved_code_puts_the_annotation_where_it_was_left(self):
+        self.filename.write_text(SCRIPT)
+
+        fig, note = self._run_script()
+        self.move_element((20, 20), note)
+        fig.canvas.draw()
+        dragged, anchor = self._corner(note), note.xy
+        self._save_and_close(fig)
+
+        # run again: the generated code alone has to reproduce the drag
+        fig, note = self._run_script()
+        self.assertAlmostEqual(self._corner(note)[0], dragged[0], places=2)
+        self.assertAlmostEqual(self._corner(note)[1], dragged[1], places=2)
+
+        # and it has to do so after the text is edited in this later session
+        self._edit_font_size(note, 14)
+        fig.canvas.draw()
+        edited = self._corner(note)
+        self._save_and_close(fig)
+
+        fig, note = self._run_script()
+        self.assertAlmostEqual(note.xy[0], anchor[0], places=5)
+        self.assertAlmostEqual(note.xy[1], anchor[1], places=5)
+        self.assertAlmostEqual(self._corner(note)[0], edited[0], places=2)
+        self.assertAlmostEqual(self._corner(note)[1], edited[1], places=2)
+
+        # a second drag replaces the saved anchor instead of adding another
+        self.move_element((5, 5), note)
+        self._save_and_close(fig)
+        saved = self.filename.read_text()
+        self.assertEqual(saved.count(".texts[0].xy = "), 1)
 
     def test_the_selection_sits_on_the_text_and_does_not_scale(self):
         fig, axes = self._figure()

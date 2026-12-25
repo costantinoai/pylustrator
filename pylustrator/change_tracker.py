@@ -90,6 +90,12 @@ def unescape_string(str):
     return str
 
 
+# The key under which the anchor of an annotation is recorded. It is spelled the
+# way `ChangeTracker.load` reads it back from a saved file, so a record from an
+# earlier session and one from this session are the same record.
+ANCHOR_COMMAND = ".xy"
+
+
 def to_str(v):
     if isinstance(v, list) and len(v) and isinstance(v[0], float):
         return (
@@ -707,13 +713,24 @@ class ChangeTracker:
 
     text_properties_defaults = None
 
+    def addAnchorChange(self, annotation):
+        """record the point an annotation refers to"""
+        self.addChange(
+            annotation,
+            ".xy = (%f, %f)" % tuple(annotation.xy),
+            annotation,
+            ANCHOR_COMMAND,
+        )
+
     def addNewTextChange(self, element):
         command_parent, command = self.get_describtion_string(element)
 
-        # make sure there are no old changes to this element
+        # make sure there are no old changes to this element. The anchor of an
+        # annotation is not part of the description that replaces them, and its
+        # text can be placed relative to it, so that record stays.
         keys = [k for k in self.changes]
         for reference_obj, reference_command in keys:
-            if reference_obj == element:
+            if reference_obj == element and reference_command != ANCHOR_COMMAND:
                 del self.changes[reference_obj, reference_command]
 
         # store the changes

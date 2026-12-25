@@ -48,6 +48,16 @@ ANNOTATIONS = {
     ),
 }
 
+def note(axes, x, height, text):
+    """an annotation above a bar"""
+    return axes.annotate(text, (x, height), ha="center", **offset_points(axes))
+
+
+def label(axes, x, height, text):
+    """a plain text above a bar"""
+    return axes.text(x, height + 1, text, ha="center")
+
+
 def mouse(fig, name, x, y):
     """send the canvas a mouse event, the way the window does"""
     fig.canvas.callbacks.process(name, MouseEvent(name, fig.canvas, x, y, button=1))
@@ -69,7 +79,7 @@ plt.show(hide_window=True)
 
 
 class TestAnnotation(BaseTest):
-    def _figure(self, annotation=offset_points, neighbour=False):
+    def _figure(self, annotation=offset_points, texts=None):
         import pylustrator
         from pylustrator import QtGuiDrag
 
@@ -77,10 +87,11 @@ class TestAnnotation(BaseTest):
         fig = plt.figure(figsize=(5, 3))
         axes = fig.subfigures(1, 1).add_subplot()
         axes.bar([0, 1], [10, 20])
-        axes.annotate("***", **{"xy": (0, 10), "ha": "center", **annotation(axes)})
-        if neighbour:
-            # a second one on the other bar, with the same offset from its anchor
-            axes.annotate("n.s.", (1, 20), ha="center", **offset_points(axes))
+        axes.set_ylim(0, 25)
+        if texts is None:
+            axes.annotate("***", **{"xy": (0, 10), "ha": "center", **annotation(axes)})
+        else:
+            texts(axes)
         fig.canvas.draw()
         QtGuiDrag.pyl_show(hide_window=True)
         fig.canvas.draw()
@@ -169,29 +180,37 @@ class TestAnnotation(BaseTest):
         # the text anew: the anchor has to come through both.
         fig.change_tracker.removeElement(note)
         fig.change_tracker.backEdit()
-
         self.assertIn(".xy = ", "\n".join(fig.change_tracker.sorted_changes()))
         plt.close(fig)
 
-    def test_an_annotation_snaps_to_where_another_one_is_drawn(self):
-        fig, axes = self._figure(neighbour=True)
-        note, neighbour = axes.texts
-        x, y = self._centre(note)
-        gap = self._centre(neighbour)[0] - x
+    def test_a_text_snaps_to_where_another_one_is_drawn(self):
+        # Annotations store an offset from their anchor and plain texts a place
+        # in the data, so the snap can only compare where each one is drawn.
+        for first, second in ((note, note), (label, label), (note, label), (label, note)):
+            pair = f"{first.__name__} onto {second.__name__}"
+            with self.subTest(pair=pair):
+                fig, axes = self._figure(
+                    texts=lambda axes: (
+                        first(axes, 0, 10, "***"),
+                        second(axes, 1, 20, "n.s."),
+                    )
+                )
+                dragged, other = axes.texts
+                x, y = self._centre(dragged)
+                gap = self._centre(other)[0] - x
 
-        # Drag with the mouse and let go a few pixels short of the other one's
-        # x. The two have the same offset from their anchors, so comparing the
-        # offsets took them for aligned all along and never pulled the note in.
-        mouse(fig, "button_press_event", x, y)
-        for dx in (gap / 2, gap - 4):
-            mouse(fig, "motion_notify_event", x + dx, y)
-        mouse(fig, "button_release_event", x + gap - 4, y)
-        fig.canvas.draw()
+                # drag with the mouse and let go a few pixels short of the
+                # other one's x: the snap has to pull the text the rest of the way
+                mouse(fig, "button_press_event", x, y)
+                for dx in (gap / 2, gap - 4):
+                    mouse(fig, "motion_notify_event", x + dx, y)
+                mouse(fig, "button_release_event", x + gap - 4, y)
+                fig.canvas.draw()
 
-        self.assertAlmostEqual(
-            self._centre(note)[0], self._centre(neighbour)[0], places=3
-        )
-        plt.close(fig)
+                self.assertAlmostEqual(
+                    self._centre(dragged)[0], self._centre(other)[0], places=3, msg=pair
+                )
+                plt.close(fig)
 
     def _run_script(self):
         fig, _ = self.run_plot_script()

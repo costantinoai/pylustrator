@@ -722,16 +722,22 @@ class ChangeTracker:
             ANCHOR_COMMAND,
         )
 
+    def removeChanges(self, element):
+        """Drop what is recorded for an element, except the anchor of an annotation.
+
+        The anchor is not part of the description that is written anew when a
+        text changes or comes back from a deletion, and the text can be placed
+        relative to it. Its record therefore stays until the anchor moves again.
+        """
+        for reference_obj, reference_command in list(self.changes):
+            if reference_obj == element and reference_command != ANCHOR_COMMAND:
+                del self.changes[reference_obj, reference_command]
+
     def addNewTextChange(self, element):
         command_parent, command = self.get_describtion_string(element)
 
-        # make sure there are no old changes to this element. The anchor of an
-        # annotation is not part of the description that replaces them, and its
-        # text can be placed relative to it, so that record stays.
-        keys = [k for k in self.changes]
-        for reference_obj, reference_command in keys:
-            if reference_obj == element and reference_command != ANCHOR_COMMAND:
-                del self.changes[reference_obj, reference_command]
+        # make sure there are no old changes to this element
+        self.removeChanges(element)
 
         # store the changes
         if getattr(element, "is_new_text", False):
@@ -799,10 +805,7 @@ class ChangeTracker:
         # create_key = key+".new"
         created_by_pylustrator = (element, ".new") in self.changes
         # delete changes related to this element
-        keys = [k for k in self.changes]
-        for reference_obj, reference_command in keys:
-            if reference_obj == element:
-                del self.changes[reference_obj, reference_command]
+        self.removeChanges(element)
         if not created_by_pylustrator or isinstance(element, Text):
             is_label = np.any(
                 [

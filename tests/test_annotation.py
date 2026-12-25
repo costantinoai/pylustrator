@@ -160,6 +160,19 @@ class TestAnnotation(BaseTest):
         self.assertIn(".xy = ", changes)
         plt.close(fig)
 
+    def test_undoing_a_deletion_keeps_the_moved_anchor(self):
+        fig, axes = self._figure()
+        note = axes.texts[0]
+        self.move_element((20, 20), note)
+
+        # Deleting drops what is recorded for the text, and undoing describes
+        # the text anew: the anchor has to come through both.
+        fig.change_tracker.removeElement(note)
+        fig.change_tracker.backEdit()
+
+        self.assertIn(".xy = ", "\n".join(fig.change_tracker.sorted_changes()))
+        plt.close(fig)
+
     def test_an_annotation_snaps_to_where_another_one_is_drawn(self):
         fig, axes = self._figure(neighbour=True)
         note, neighbour = axes.texts
